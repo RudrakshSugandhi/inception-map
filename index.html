@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inception Learning</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400;1,6..72,500;1,6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Apply the saved theme before first paint, so there is no flash of the wrong one. -->
+  <script>try{var t=localStorage.getItem("inception-learning-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <h1>Inception Learning</h1>
+      <span class="eyebrow">Second brain</span>
+    </div>
+    <div class="controls">
+      <button type="button" class="btn ghost" id="btn-about">What is this?</button>
+      <button type="button" class="btn primary" id="btn-origin">+ New origin</button>
+    </div>
+  </header>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <main class="body">
+    <section class="canvas-wrap">
+      <svg id="map" role="img" aria-label="Map of what you have read and how each thing led to the next">
+        <defs>
+          <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+            <circle cx="1.6" cy="1.6" r="1.1" fill="var(--dot)"/>
+          </pattern>
+          <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="arrow-ink" d="M0 1L9 5L0 9z" fill="var(--line)"/></marker>
+          <marker id="arrow-now" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path class="arrow-now" d="M0 1L9 5L0 9z" fill="var(--now)"/></marker>
+        </defs>
+        <rect id="bg" width="100%" height="100%" fill="url(#grid)"/>
+        <g id="zoom-layer">
+          <g id="links"></g>
+          <g id="nodes"></g>
+        </g>
+      </svg>
+
+      <details class="legend" id="legend" open>
+        <summary>Legend</summary>
+        <div class="legend-keys">
+          <span class="k"><svg width="13" height="13"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="var(--node-stroke)" stroke-width="1.8"/></svg>open</span>
+          <span class="k"><svg width="13" height="13"><circle cx="6.5" cy="6.5" r="5" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.8"/></svg>got it</span>
+          <span class="k"><svg width="13" height="13"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="var(--park)" stroke-width="1.8" stroke-dasharray="3.5 3.5"/></svg>parked</span>
+          <span class="k"><svg width="13" height="13"><circle cx="6.5" cy="6.5" r="5" fill="var(--now)" stroke="var(--now)" stroke-width="1.8"/></svg>you are here</span>
+          <span class="k"><svg width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="var(--now)" stroke-width="2.4"/></svg>your trail</span>
+          <span class="k"><svg width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="var(--ink-soft)" stroke-width="1.3" stroke-dasharray="2 6"/></svg>related</span>
+        </div>
+      </details>
+
+      <div class="zoombox">
+        <button type="button" id="z-in" aria-label="Zoom in">+</button>
+        <button type="button" id="z-out" aria-label="Zoom out">&#8722;</button>
+        <button type="button" id="z-fit" aria-label="Fit map to screen">FIT</button>
+      </div>
+
+      <div class="nowbar" id="nowbar" hidden></div>
+
+      <div class="empty" id="empty" hidden>
+        <div class="card">
+          <span class="block-head"><span class="n">00</span>Blank sheet</span>
+          <h2>What did you set out to understand?</h2>
+          <p>That is your origin. Every time something sends you off to read something else, you go deeper, and the map keeps the way back.</p>
+          <div class="actions"><button type="button" class="btn primary" data-act="new-origin">+ Start with an origin</button></div>
+        </div>
+      </div>
+
+      <!-- Everything that is not the map lives behind this arrow. -->
+      <button type="button" class="drawer-tab" id="drawer-tab" aria-expanded="false" aria-controls="drawer" title="Search, shape, appearance and your file">
+        <span class="chev" aria-hidden="true">‹</span><span class="tab-label">Details</span>
+      </button>
+      <aside class="drawer" id="drawer" aria-label="Map details and settings" aria-hidden="true">
+        <div class="drawer-in">
+          <section class="dgroup">
+            <label class="dlabel" for="search">Find</label>
+            <input class="search" id="search" type="search" placeholder="A topic or #tag" aria-label="Search">
+          </section>
+          <section class="dgroup">
+            <span class="dlabel">Shape of the map</span>
+            <div class="seg wide" id="view-seg" role="group" aria-label="Map shape">
+              <button type="button" data-view="radial" aria-pressed="true">Sphere</button>
+              <button type="button" data-view="web" aria-pressed="false">Cloud</button>
+            </div>
+          </section>
+          <section class="dgroup">
+            <span class="dlabel">Appearance</span>
+            <div class="seg wide" id="theme-seg" role="group" aria-label="Appearance">
+              <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+              <button type="button" data-theme-set="auto" aria-pressed="true" title="Follow your system setting">Auto</button>
+              <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+            </div>
+          </section>
+          <section class="dgroup">
+            <span class="dlabel">Your map so far</span>
+            <div class="stats" id="stats" aria-live="polite"></div>
+          </section>
+          <section class="dgroup">
+            <span class="dlabel">Your file</span>
+            <span class="save-chip" id="save-chip" data-s="loading">Loading</span>
+            <button type="button" class="btn" id="btn-save" title="Download your updated data/map.json">Save map file</button>
+            <p class="dhint">Edits live in this browser until you save the file into <code>data/</code>.</p>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Hovering a dot shows the short version right next to it. -->
+      <div class="hovercard" id="hovercard" role="tooltip" hidden></div>
+    </section>
+  </main>
+</div>
+
+<!-- The long version takes the whole screen, so nothing competes with it. -->
+<div class="screen" id="screen" hidden>
+  <header class="screen-bar">
+    <button type="button" class="btn" id="screen-back">&#8592; Back to the map</button>
+    <span class="screen-where" id="screen-where"></span>
+  </header>
+  <div class="screen-body">
+    <main class="screen-main">
+      <div class="block-head"><span class="n">01</span><span id="detail-head">Topic</span></div>
+      <div class="detail" id="detail"></div>
+    </main>
+    <aside class="screen-side">
+      <section class="block">
+        <div class="block-head"><span class="n">02</span>You are here<span class="aside" id="trail-aside"></span></div>
+        <div id="trail"></div>
+      </section>
+      <section class="block">
+        <div class="block-head"><span class="n">03</span>Left open<span class="aside" id="loops-aside"></span></div>
+        <div id="loops"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<div class="screen" id="about" hidden>
+  <header class="screen-bar">
+    <button type="button" class="btn" id="about-back">&#8592; Back to the map</button>
+    <span class="screen-where">What this is</span>
+  </header>
+  <article class="about-body">
+    <p class="about-eyebrow">Inception Learning</p>
+    <h1 class="about-h1">A map of the maze you wandered into.</h1>
+    <p class="about-lead">You sit down to understand one thing. A word in it doesn't make sense, so you
+      go read about that. That opens something else. Three levels later the tab you started
+      in is still open and you have no idea how you got here, or what you were originally
+      trying to learn.</p>
+    <p class="about-lead">Every question you follow opens two more. That is the maze. This keeps the thread
+      through it, so you can always walk back out.</p>
+
+    <h2>How it works</h2>
+    <div class="about-steps">
+      <section>
+        <span class="step-n">01</span>
+        <h3>Start with an origin</h3>
+        <p>The thing you actually set out to understand. It sits at the centre of the map.</p>
+      </section>
+      <section>
+        <span class="step-n">02</span>
+        <h3>Go deeper</h3>
+        <p>Something confuses you, so you open something else. You write down <em>why</em> — the
+          exact thing you didn't get. That becomes a new dot, wired to the one it came from.</p>
+      </section>
+      <section>
+        <span class="step-n">03</span>
+        <h3>Got it, go back</h3>
+        <p>Write what you understood in your own words and you are walked one level back up,
+          to whatever you were reading before you got distracted.</p>
+      </section>
+      <section>
+        <span class="step-n">04</span>
+        <h3>Or park it</h3>
+        <p>Too much for today. It stays on the map under <em>Left open</em> so it is not quietly
+          forgotten.</p>
+      </section>
+    </div>
+
+    <h2>Reading the map</h2>
+    <p>Every dot is something you opened. A dot grows with how much it opened up in turn, so
+      the big ones are the questions that cost you the most. The blue thread is your trail:
+      the path from your origin down to wherever you are standing right now.</p>
+    <ul class="about-list">
+      <li><b>Hover a dot</b> for the short version — why you opened it and what you worked out.</li>
+      <li><b>Click a dot</b> to open it in full, with the whole chain that led there.</li>
+      <li><b>Drag the map</b> to turn it by hand. <b>Sphere</b> is a ball of points you can
+        rotate freely; <b>Cloud</b> settles flat and only tilts a little. Hold <b>Shift</b> while
+        dragging to pan instead, scroll to zoom, or hit <b>FIT</b> to re-frame everything.</li>
+      <li><b>Connect the dots</b> to link two things that turned out to be related, even across
+        different journeys.</li>
+      <li><b>Revise</b> replays a whole journey later, either in the order you explored it or
+        foundations first.</li>
+    </ul>
+
+    <h2>Where your notes live</h2>
+    <p>Everything is one plain file: <code>data/map.json</code>. Edits you make here stay in this
+      browser until you click <b>Save map file</b>, which hands you a new <code>map.json</code> to
+      drop into <code>data/</code> and commit. Nothing is sent anywhere.</p>
+    <p>Because it is a plain file, you can also skip the clicking and just say what happened:</p>
+    <blockquote>I was reading about attention and didn't get softmax, so I opened a softmax explainer.</blockquote>
+    <p>A coding assistant that has read <code>AGENTS.md</code> knows how to update the map from a
+      sentence like that.</p>
+
+    <h2>The point</h2>
+    <p>Wandering into the maze is not a failure of focus — it is usually the only honest way to
+      understand something properly. What goes wrong is losing the way back, and forgetting what
+      you worked out on the way down. This is just the breadcrumbs.</p>
+
+    <div class="about-foot">
+      <button type="button" class="btn primary" id="about-start">Back to the map</button>
+    </div>
+  </article>
+</div>
+
+<div class="overlay" id="form-overlay" hidden>
+  <form class="sheet" id="form" novalidate aria-labelledby="form-title">
+    <div class="sheet-head"><span id="form-title">Go deeper</span><button type="button" class="btn" data-close>Close</button></div>
+    <div class="sheet-body">
+      <p class="form-context" id="form-context"></p>
+      <div class="field" data-modes="deeper origin edit"><label for="f-title">What did you open?</label><input id="f-title" class="title-in" autocomplete="off" placeholder="A topic, article, video, page..."></div>
+      <div class="field" data-modes="deeper edit-child"><label for="f-why">Why? What did you not understand?</label><input id="f-why" autocomplete="off" placeholder="e.g. didn't get what softmax means"></div>
+      <div class="field" data-modes="edit"><label for="f-parent">Came from</label><select id="f-parent"></select></div>
+      <div class="field" data-modes="edit"><label for="f-status">Status</label>
+        <select id="f-status"><option value="open">Open</option><option value="understood">Got it</option><option value="parked">Parked</option></select></div>
+      <div class="field" data-modes="done edit"><label for="f-understood">What I understood</label><textarea id="f-understood" placeholder="In your own words"></textarea></div>
+      <div class="field" data-modes="done edit"><label for="f-stuck">Still unclear (optional)</label><input id="f-stuck" autocomplete="off" placeholder="Anything you want to come back to"></div>
+      <div class="field" data-modes="edit"><label for="f-notes">Notes</label><textarea id="f-notes"></textarea></div>
+      <div class="grid2" data-modes="deeper origin edit">
+        <div class="field"><label for="f-link">Link</label><input id="f-link" type="url" autocomplete="off" placeholder="https://"></div>
+        <div class="field"><label for="f-tags">Tags</label><input id="f-tags" autocomplete="off" placeholder="ai, math"><span class="hint">Separate with commas</span></div>
+      </div>
+      <div class="err" id="form-err" role="alert"></div>
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="form-save">Save</button></div>
+  </form>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
