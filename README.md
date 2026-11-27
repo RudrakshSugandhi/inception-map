@@ -99,3 +99,7 @@ it. Build the rest as you actually read.
 
 Sample items can be marked `"example": true`; when any are present the app shows
 a **Remove examples** button that clears them in one click.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
