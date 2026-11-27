@@ -1,4 +1,6 @@
-# Inception Learning
+<p align="center">
+  <img src="assets/banner.png" alt="Inception Map" width="520">
+</p>
 
 You start reading something. A word or idea doesn't make sense, so you go read
 about that. That opens up something else, and three levels later you have no
