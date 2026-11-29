@@ -765,7 +765,7 @@
     /* Fit into the part of the canvas nothing is sitting on: the panel takes the
        right, the now bar takes the bottom. */
     const pad = 28, bottom = ($("#nowbar").hidden ? 0 : $("#nowbar").offsetHeight + 18) + pad;
-    const left = pad, right = pad, top = pad;
+    const left = ($("#maprail").offsetWidth || 0) + pad, right = pad, top = pad;
     const W = Math.max(120, (el.clientWidth || 800) - left - right);
     const H = Math.max(120, (el.clientHeight || 600) - top - bottom);
     const lw = (d) => ((d.lw || LABEL_W) * (d.k || 1)) / 2, rr = (d) => (d.r || R_MIN) * (d.k || 1);
@@ -1008,15 +1008,17 @@
       : it ? chain(it.id).map((x) => state.items.get(x).title).join("  ›  ") : "Your map";
   }
 
-  function renderMapSelect() {
-    const sel = $("#map-select");
-    sel.innerHTML = state.maps.map((m) =>
-      `<option value="${esc(m.id)}"${m.id === state.mapId ? " selected" : ""}>${esc(m.title)}${m.local ? " (unsaved)" : ""}</option>`
-    ).join("");
+  function renderMapTabs() {
+    $("#maptabs").innerHTML = state.maps.map((m) => {
+      const here = m.id === state.mapId;
+      /* Only the open map knows its own size; the rest just say what they are. */
+      const sub = here ? `${state.items.size} topic${state.items.size === 1 ? "" : "s"}` : (m.local ? "unsaved" : "");
+      return `<li><button type="button" class="maptab" data-map="${esc(m.id)}" aria-current="${here}">${esc(m.title)}${sub ? `<span class="count">${esc(sub)}</span>` : ""}</button></li>`;
+    }).join("");
   }
 
   function render() {
-    renderMapSelect();
+    renderMapTabs();
     /* The now bar and panel are measured by fit(), so they settle before the map draws. */
     renderStats(); renderTrail(); renderLoops(); renderDetail(); renderNowBar(); syncScreen();
     renderGraph(); refreshNotice();
@@ -1095,9 +1097,11 @@
   $("#form").addEventListener("submit", onSubmit);
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeForm));
   $("#form-overlay").addEventListener("click", (e) => { if (e.target.id === "form-overlay") closeForm(); });
-  $("#map-select").addEventListener("change", (e) => {
+  $("#maptabs").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-map]");
+    if (!t || t.dataset.map === state.mapId) return;
     hideCard(true); $("#screen").hidden = true; $("#about").hidden = true;
-    openMap(e.target.value);
+    openMap(t.dataset.map);
   });
   $("#btn-new-map").addEventListener("click", () => {
     const title = (prompt("What is this map about?") || "").trim();
