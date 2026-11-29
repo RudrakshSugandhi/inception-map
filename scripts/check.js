@@ -6,18 +6,50 @@
 const fs = require("fs");
 const path = require("path");
 
-const file = path.join(__dirname, "..", "data", "map.json");
+const dataDir = path.join(__dirname, "..", "data");
+
+// Which files to check: every map in data/maps.json, or the old single data/map.json.
+function mapFiles() {
+  const index = path.join(dataDir, "maps.json");
+  if (fs.existsSync(index)) {
+    let idx;
+    try { idx = JSON.parse(fs.readFileSync(index, "utf8")); }
+    catch (e) { console.error(`data/maps.json is not valid JSON: ${e.message}`); process.exit(1); }
+    const maps = Array.isArray(idx.maps) ? idx.maps : [];
+    if (!maps.length) { console.error("data/maps.json lists no maps"); process.exit(1); }
+    const seen = new Set();
+    return maps.map((m) => {
+      if (!m || !m.id) { console.error("data/maps.json has an entry with no id"); process.exit(1); }
+      if (seen.has(m.id)) { console.error(`data/maps.json lists "${m.id}" more than once`); process.exit(1); }
+      seen.add(m.id);
+      const rel = path.join("maps", m.file || m.id + ".json");
+      const full = path.join(dataDir, rel);
+      if (!fs.existsSync(full)) { console.error(`data/maps.json points at data/${rel}, which does not exist`); process.exit(1); }
+      return { label: "data/" + rel.replace(/\\/g, "/"), full };
+    });
+  }
+  const legacy = path.join(dataDir, "map.json");
+  if (fs.existsSync(legacy)) return [{ label: "data/map.json", full: legacy }];
+  console.error("No maps found: expected data/maps.json or data/map.json");
+  process.exit(1);
+}
 const STATUSES = ["open", "understood", "parked"];
 const STAMP = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+let failed = false;
+for (const m of mapFiles()) checkOne(m.label, m.full);
+if (failed) process.exit(1);
+
+function checkOne(label, file) {
 const problems = [];
 let data;
 try {
   data = JSON.parse(fs.readFileSync(file, "utf8"));
 } catch (e) {
-  console.error(`data/map.json is not valid JSON: ${e.message}`);
-  process.exit(1);
+  console.error(`${label} is not valid JSON: ${e.message}`);
+  failed = true;
+  return;
 }
 
 if (!Array.isArray(data.items)) problems.push(`"items" must be a list`);
@@ -55,10 +87,12 @@ items.forEach((it) => {
 if (data.current && !ids.has(data.current)) problems.push(`"current" is "${data.current}", but no item has that id`);
 
 if (problems.length) {
-  console.error(`Found ${problems.length} problem${problems.length === 1 ? "" : "s"} in data/map.json:`);
+  console.error(`Found ${problems.length} problem${problems.length === 1 ? "" : "s"} in ${label}:`);
   problems.forEach((p) => console.error("  - " + p));
-  process.exit(1);
+  failed = true;
+  return;
 }
 const origins = items.filter((it) => !it.cameFrom).length;
 const understood = items.filter((it) => it.status === "understood").length;
-console.log(`data/map.json looks good: ${items.length} items, ${origins} origin${origins === 1 ? "" : "s"}, ${understood} understood.`);
+console.log(`${label} looks good: ${items.length} items, ${origins} origin${origins === 1 ? "" : "s"}, ${understood} understood.`);
+}

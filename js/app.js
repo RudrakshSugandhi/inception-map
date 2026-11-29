@@ -23,8 +23,12 @@
   "use strict";
 
   /* ================= config ================= */
-  const MAP_FILE = "data/map.json";
-  const DRAFT_KEY = "inception-learning-draft-v1";
+  const INDEX_FILE = "data/maps.json";          // the list of maps
+  const MAPS_DIR = "data/maps/";
+  const LEGACY_FILE = "data/map.json";          // single-map layout, still supported
+  const DRAFT_PREFIX = "inception-learning-draft-v1";
+  const LAST_MAP_KEY = "inception-learning-last-map";
+  const LOCAL_MAPS_KEY = "inception-learning-local-maps";   // maps made here, not yet saved to a file
   const THEME_KEY = "inception-learning-theme";
   const STATUS = { open: "Open", understood: "Got it", parked: "Parked" };
   const R_MIN = 9, R_MAX = 26;        // a node grows with how much it opened up
@@ -44,8 +48,11 @@
     revise: null,     // { root, order: "explored" | "foundations", i }
     loaded: false,
     firstFit: false,
-    pendingDraft: null
+    pendingDraft: null,
+    maps: [],          // [{ id, title, file, local }]
+    mapId: null        // the one being shown
   };
+  const curMap = () => state.maps.find((m) => m.id === state.mapId) || null;
 
   /* ================= helpers ================= */
   const $ = (s) => document.querySelector(s);
@@ -75,6 +82,8 @@
     while (state.items.has(id)) id = `${base}-${n++}`;
     return id;
   }
+  const slugifyPlain = (t) => String(t).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "map";
   const tagList = (s) => String(s).split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
 
   /* Clean up one item from the file so a typo never breaks the app. */
@@ -155,9 +164,13 @@
   /* ================= loading and saving ================= */
   function setChip(s, label) { const c = $("#save-chip"); c.dataset.s = s; c.textContent = label; }
   function notice(html, kind) { const n = $("#notice"); n.innerHTML = html; n.dataset.kind = kind || ""; n.hidden = !html; }
-  function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) { return null; } }
-  function writeDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ baseUpdated: state.fileUpdated, ...fileShape() })); } catch (e) { /* storage blocked */ } }
-  function clearDraft() { try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* ignore */ } }
+  /* Each map keeps its own draft, so unsaved work on one never lands on another. */
+  const draftKey = (id) => `${DRAFT_PREFIX}:${id || "default"}`;
+  function readDraft() { try { return JSON.parse(localStorage.getItem(draftKey(state.mapId)) || "null"); } catch (e) { return null; } }
+  function writeDraft() { try { localStorage.setItem(draftKey(state.mapId), JSON.stringify({ baseUpdated: state.fileUpdated, ...fileShape() })); } catch (e) { /* storage blocked */ } }
+  function clearDraft() { try { localStorage.removeItem(draftKey(state.mapId)); } catch (e) { /* ignore */ } }
+  function readLocalMaps() { try { return JSON.parse(localStorage.getItem(LOCAL_MAPS_KEY) || "[]"); } catch (e) { return []; } }
+  function writeLocalMaps(list) { try { localStorage.setItem(LOCAL_MAPS_KEY, JSON.stringify(list)); } catch (e) { /* ignore */ } }
 
   function useData(data) {
     state.items = new Map();
@@ -188,17 +201,51 @@
     else notice("", "");
   }
 
-  async function load() {
-    let file = null, fileError = null;
+  async function getJson(url) {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /* Build the list of maps: the ones in data/maps.json, plus any made here that
+     have not been saved to a file yet. Falls back to the old single-file layout. */
+  async function loadIndex() {
+    let listed = [];
     try {
-      const res = await fetch(MAP_FILE, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      file = await res.json();
-    } catch (e) { fileError = e; }
+      const idx = await getJson(INDEX_FILE);
+      listed = (idx.maps || []).filter((m) => m && m.id).map((m) => ({
+        id: String(m.id), title: String(m.title || m.id), file: String(m.file || m.id + ".json")
+      }));
+    } catch (e) {
+      try {                                   // no index: treat data/map.json as the only map
+        await getJson(LEGACY_FILE);
+        listed = [{ id: "map", title: "My map", file: null, legacy: true }];
+      } catch (e2) { /* nothing on disk at all */ }
+    }
+    const local = readLocalMaps().filter((m) => !listed.some((x) => x.id === m.id));
+    state.maps = listed.concat(local.map((m) => ({ ...m, local: true })));
+  }
+
+  function mapUrl(m) { return m.legacy ? LEGACY_FILE : MAPS_DIR + m.file; }
+
+  /* Load one map into view. Called on startup and whenever you switch. */
+  async function openMap(id) {
+    const m = state.maps.find((x) => x.id === id) || state.maps[0];
+    state.mapId = m ? m.id : null;
+    try { localStorage.setItem(LAST_MAP_KEY, state.mapId || ""); } catch (e) { /* ignore */ }
+    state.selected = null; state.revise = null; state.firstFit = false;
+    state.pendingDraft = null; nodeCache.clear();
+    notice("", "");
+
+    let file = null, fileError = null;
+    if (m && !m.local) {
+      try { file = await getJson(mapUrl(m)); } catch (e) { fileError = e; }
+    }
 
     const draft = readDraft();
     state.fileUpdated = (file && file.updated) || null;
     if (file) useData(file);
+    else useData({ items: [] });
     const fileJson = JSON.stringify(fileShape());
 
     if (draft && Array.isArray(draft.items)) {
@@ -210,35 +257,74 @@
       else {
         Object.assign(state, saved); order = saved.order; markDirty(false);
         state.pendingDraft = draft;
-        notice(`<span><code>data/map.json</code> was changed (maybe by an assistant or another device) after you made browser edits.</span><button type="button" class="btn" data-act="keep-file">Use the file</button><button type="button" class="btn" data-act="keep-draft">Use my browser edits</button>`, "conflict");
+        notice(`<span><code>${esc(mapUrl(m))}</code> was changed (maybe by an assistant or another device) after you made browser edits.</span><button type="button" class="btn" data-act="keep-file">Use the file</button><button type="button" class="btn" data-act="keep-draft">Use my browser edits</button>`, "conflict");
       }
     } else if (file) markDirty(false);
+    else if (m && m.local) markDirty(true);
 
-    if (!file && !(draft && draft.items)) {
+    if (!file && !(draft && draft.items) && !(m && m.local)) {
       setChip("loading", "No map file");
       notice(location.protocol === "file:"
-        ? `<span>Browsers block reading <code>data/map.json</code> when index.html is opened straight from a folder. In VS Code use Live Server, or run <code>npx serve</code> in the project folder and open the address it prints.</span>`
-        : `<span>Could not load <code>data/map.json</code> (${esc(fileError && fileError.message)}). Run <code>node scripts/check.js</code> to find the problem.</span>`, "error");
+        ? `<span>Browsers block reading your map when index.html is opened straight from a folder. In VS Code use Live Server, or run <code>npx serve</code> in the project folder and open the address it prints.</span>`
+        : `<span>Could not load <code>${esc(m ? mapUrl(m) : INDEX_FILE)}</code> (${esc(fileError && fileError.message)}). Run <code>node scripts/check.js</code> to find the problem.</span>`, "error");
     }
-    state.loaded = true;
     render();
     /* Show the whole map on arrival. Zooming to the current node hides the very
        thing the map is for: how far from the origin you have wandered. */
     setTimeout(() => fit(0), 50);
   }
 
+  /* Start a new, empty map. It lives in this browser until you save its file. */
+  function newMap(title) {
+    const base = slugifyPlain(title);
+    let id = base, n = 2;
+    while (state.maps.some((m) => m.id === id)) id = `${base}-${n++}`;
+    const m = { id, title: title.trim(), file: id + ".json", local: true };
+    state.maps.push(m);
+    writeLocalMaps(readLocalMaps().concat([{ id: m.id, title: m.title, file: m.file }]));
+    openMap(id);
+  }
+
+  async function load() {
+    await loadIndex();
+    let want = null;
+    try { want = localStorage.getItem(LAST_MAP_KEY); } catch (e) { /* ignore */ }
+    state.loaded = true;
+    if (!state.maps.length) { state.maps = [{ id: "map", title: "My map", file: "map.json", local: true }]; }
+    await openMap(state.maps.some((m) => m.id === want) ? want : state.maps[0].id);
+  }
+
   function commit() { writeDraft(); markDirty(true); render(); }
 
-  function saveFile() {
-    const stamp = new Date().toISOString();
-    const body = JSON.stringify({ updated: stamp, ...fileShape() }, null, 2) + "\n";
+  function download(name, text) {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
-    a.download = "map.json";
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    state.fileUpdated = stamp; writeDraft();
-    notice(`<span>Downloaded <b>map.json</b>. Put it in <code>data/</code> (replacing the old one) and commit. Your edits stay in this browser until then.</span>`, "dirty");
+  }
+  function saveFile() {
+    const m = curMap();
+    if (!m) return;
+    const stamp = new Date().toISOString();
+    download(m.file || "map.json", JSON.stringify({ updated: stamp, ...fileShape() }, null, 2) + "\n");
+    state.fileUpdated = stamp;
+    const where = m.legacy ? "<code>data/</code>" : "<code>data/maps/</code>";
+    let msg = `<span>Downloaded <b>${esc(m.file || "map.json")}</b>. Put it in ${where} (replacing the old one).</span>`;
+    if (m.local) {
+      /* A brand new map also needs a line in the index before it will load from
+         the file next time, so hand them that line too. */
+      const line = `{ "id": "${esc(m.id)}", "title": "${esc(m.title)}", "file": "${esc(m.file)}" }`;
+      msg += `<span>It is new, so also add it to <code>data/maps.json</code>: <code>${line}</code></span>`;
+      msg += `<button type="button" class="btn" data-act="save-index">Download maps.json</button>`;
+    }
+    writeDraft();
+    notice(msg, "dirty");
+  }
+  /* Hand back a complete maps.json including any maps made in the browser. */
+  function saveIndex() {
+    const maps = state.maps.map((m) => ({ id: m.id, title: m.title, file: m.file || m.id + ".json" }));
+    download("maps.json", JSON.stringify({ maps }, null, 2) + "\n");
   }
 
   /* ================= actions ================= */
@@ -922,7 +1008,15 @@
       : it ? chain(it.id).map((x) => state.items.get(x).title).join("  ›  ") : "Your map";
   }
 
+  function renderMapSelect() {
+    const sel = $("#map-select");
+    sel.innerHTML = state.maps.map((m) =>
+      `<option value="${esc(m.id)}"${m.id === state.mapId ? " selected" : ""}>${esc(m.title)}${m.local ? " (unsaved)" : ""}</option>`
+    ).join("");
+  }
+
   function render() {
+    renderMapSelect();
     /* The now bar and panel are measured by fit(), so they settle before the map draws. */
     renderStats(); renderTrail(); renderLoops(); renderDetail(); renderNowBar(); syncScreen();
     renderGraph(); refreshNotice();
@@ -990,6 +1084,7 @@
         $("#screen").hidden = true;
         notice("", ""); commit(); break;
       }
+      case "save-index": saveIndex(); break;
       case "keep-file": clearDraft(); state.pendingDraft = null; notice("", ""); markDirty(false); render(); break;
       case "keep-draft": if (state.pendingDraft) { useData(state.pendingDraft); state.pendingDraft = null; notice("", ""); state.firstFit = false; commit(); } break;
     }
@@ -1000,6 +1095,14 @@
   $("#form").addEventListener("submit", onSubmit);
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeForm));
   $("#form-overlay").addEventListener("click", (e) => { if (e.target.id === "form-overlay") closeForm(); });
+  $("#map-select").addEventListener("change", (e) => {
+    hideCard(true); $("#screen").hidden = true; $("#about").hidden = true;
+    openMap(e.target.value);
+  });
+  $("#btn-new-map").addEventListener("click", () => {
+    const title = (prompt("What is this map about?") || "").trim();
+    if (title) newMap(title);
+  });
   $("#btn-origin").addEventListener("click", () => openForm("origin"));
   $("#btn-save").addEventListener("click", saveFile);
 

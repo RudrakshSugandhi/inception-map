@@ -1,0 +1,14 @@
+{
+  "maps": [
+    {
+      "id": "machine-unlearning",
+      "title": "Machine Unlearning",
+      "file": "machine-unlearning.json"
+    },
+    {
+      "id": "matchmaking-agent",
+      "title": "Matchmaking agent",
+      "file": "matchmaking-agent.json"
+    }
+  ]
+}

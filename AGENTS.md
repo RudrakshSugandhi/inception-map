@@ -6,7 +6,7 @@ Inception Learning maps the maze you wander into while studying. The user starts
 understand it they **go back** one level. The map shows every level, what was
 understood at each one, and the way back to the origin.
 
-## The only file you usually need to change: `data/map.json`
+## The only file you usually need to change: the map in `data/maps/`
 
 ```json
 {
@@ -81,7 +81,17 @@ Opening `index.html` directly from disk will not load `data/map.json`.
 - `index.html`: page structure
 - `css/style.css`: styling (colors are CSS variables at the top, light and dark)
 - `js/app.js`: loading and saving, the map (d3), the side panel, the form
-- `scripts/check.js`: validates `data/map.json`
+- `scripts/check.js`: validates every map listed in `data/maps.json`
+
+Each map is its own file in `data/maps/`, listed in `data/maps.json`:
+
+```json
+{ "maps": [ { "id": "machine-unlearning", "title": "Machine Unlearning", "file": "machine-unlearning.json" } ] }
+```
+
+Maps are kept apart on purpose — separate subjects, separate files, each with its
+own `current`. Ask which map a change belongs to if it is not obvious. A single
+`data/map.json` still works if there is no index.
 
 The map draws each item as a circle whose size grows with how much it opened up,
 labelled underneath. **Sphere** places each item one step out from its parent in

@@ -53,9 +53,12 @@ Getting around the map:
 
 ## Where your data lives
 
-Everything is in `data/map.json`. Edits you make in the browser are kept in
-that browser until you click **Save map file**. That downloads a new
-`map.json`; put it in the `data` folder (replacing the old one) and commit.
+Each map is its own file in `data/maps/`, listed in `data/maps.json`. Switch
+between them with the picker in the header, or start one with **+ New map** —
+separate subjects stay completely separate, each remembering where you left off.
+
+Edits you make in the browser are kept in that browser until you click **Save
+map file**. That downloads that map's `.json`; put it in `data/maps/` and commit.
 
 You can also skip the browser and just tell an assistant (Claude, Codex,
 Copilot) in plain words, for example:
@@ -89,8 +92,9 @@ Copilot) in plain words, for example:
 index.html          the page
 css/style.css       look and feel (colors are variables at the top)
 js/app.js           everything the page does
-data/map.json       your map
-scripts/check.js    checks map.json for mistakes
+data/maps/          one file per map
+data/maps.json      the list of maps
+scripts/check.js    checks every map for mistakes
 AGENTS.md           instructions for Codex, Claude and other assistants
 ```
 
